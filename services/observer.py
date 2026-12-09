@@ -91,6 +91,7 @@ class Observer(QObject):
     # ---- capture
     def refresh(self, analyze: bool = False, automatic: bool = False) -> None:
         if self._busy:
+            self.status.emit("Still working on the previous request - please wait.")
             return
         self._busy = True
         self.busy_changed.emit(True)

@@ -39,7 +39,7 @@ def list_windows() -> list[WindowInfo]:
         r = wt.RECT()
         user32.GetWindowRect(hwnd, ctypes.byref(r))
         w, h = r.right - r.left, r.bottom - r.top
-        if w > 200 and h > 150:
+        if w > 200 and h > 150 and not buf.value.startswith("ArcadePilot"):
             out.append(WindowInfo(int(hwnd), buf.value, (r.left, r.top, w, h)))
         return True
 

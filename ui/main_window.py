@@ -64,6 +64,16 @@ class MainWindow(QMainWindow):
         self.apply_theme(ctx.settings.theme)
         self.pages[0][1].refresh()
 
+    def showEvent(self, e):
+        super().showEvent(e)
+        # Keep ArcadePilot out of its own screenshots (avoids the recursive "infinite mirror" preview
+        # and the app covering the browser being captured). Windows 10 2004+.
+        try:
+            import ctypes
+            ctypes.windll.user32.SetWindowDisplayAffinity(int(self.winId()), 0x11)
+        except (AttributeError, OSError):
+            pass
+
     def show_page(self, i: int):
         self.stack.setCurrentIndex(i)
         self.pages[i][1].refresh()

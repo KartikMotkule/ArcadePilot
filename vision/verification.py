@@ -10,10 +10,9 @@ from vision import capture
 
 PATTERNS: dict[str, list[str]] = {
     "captcha": [r"captcha", r"i'?m not a robot", r"verify you are human", r"recaptcha", r"select all images"],
-    "otp": [r"verification code", r"one[- ]time (code|password)", r"\botp\b", r"enter the code", r"2-step verification"],
-    "qr": [r"scan (the|this) qr", r"qr code"],
-    "google_auth": [r"sign in - google accounts", r"accounts\.google\.com", r"choose an account",
-                    r"verify it'?s you", r"sign in to continue", r"google accounts"],
+    "otp": [r"verification code", r"one[- ]time (code|password)", r"2-step verification"],
+    "qr": [r"scan (the|this) qr"],
+    "google_auth": [r"sign in - google accounts", r"choose an account", r"verify it'?s you"],
     "human_confirmation": [r"are you (still )?there", r"confirm you are", r"prove you'?re not", r"human verification",
                            r"verify your identity", r"unusual traffic"],
 }

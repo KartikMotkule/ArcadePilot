@@ -4,7 +4,7 @@ import cv2
 import numpy as np
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QGuiApplication, QImage, QPixmap
-from PySide6.QtWidgets import QFrame, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
 
 def card(title: str | None = None) -> tuple[QFrame, QVBoxLayout]:
@@ -40,6 +40,8 @@ class PreviewLabel(QLabel):
         super().__init__("No capture yet")
         self.setAlignment(Qt.AlignCenter)
         self.setMinimumHeight(min_h)
+        # Ignored policy stops the pixmap from driving the label's size (endless growth loop)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
         self.setStyleSheet("border:1px dashed #556; border-radius:6px;")
         self._pm: QPixmap | None = None
 

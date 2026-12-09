@@ -28,7 +28,7 @@ def setup_logging() -> None:
 @dataclass
 class Settings:
     api_key: str = ""
-    model: str = "gemini-2.0-flash"
+    model: str = "gemini-2.5-flash"
     provider: str = "gemini"
     local_endpoint: str = "http://localhost:11434"
     local_model: str = "llava"
