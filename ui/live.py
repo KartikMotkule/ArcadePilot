@@ -63,7 +63,9 @@ class LivePage(Page):
         self.source.currentIndexChanged.connect(lambda _: self.obs.set_window(self.source.currentData()))
         self.browser_chk = QCheckBox("Use browser integration (CDP)")
         self.browser_chk.toggled.connect(self._browser_toggled)
-        for w in (self.source, self.reload_btn, self.browser_chk):
+        self.full_chk = QCheckBox("Read entire tab (full page + all text)")
+        self.full_chk.toggled.connect(self._full_toggled)
+        for w in (self.source, self.reload_btn, self.browser_chk, self.full_chk):
             r1.addWidget(w)
         r1.addStretch()
         root.addLayout(r1)
@@ -132,8 +134,16 @@ class LivePage(Page):
         self.source.blockSignals(False)
         self.obs.set_window(self.source.currentData())
 
+    def _full_toggled(self, on: bool):
+        self.obs.full_tab = on
+        if on:
+            self.browser_chk.setChecked(True)  # full-tab reading needs the browser connection
+            self.status.setText("Reading the whole tab (scrolling page + iframes) via the browser connection.")
+
     def _browser_toggled(self, on: bool):
         self.obs.use_browser = on
+        if not on:
+            self.full_chk.setChecked(False)
         self.source.setEnabled(not on)
         if on:
             self.status.setText(f"Using browser at {self.ctx.settings.cdp_url}. Start it from Settings if needed.")

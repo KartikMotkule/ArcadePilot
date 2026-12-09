@@ -79,10 +79,11 @@ def capture(hwnd: int | None = None, monitor: int = 1) -> np.ndarray:
         return cv2.cvtColor(np.array(shot), cv2.COLOR_BGRA2BGR)
 
 
-def to_png(img: np.ndarray, max_width: int = 1600) -> bytes:
+def to_png(img: np.ndarray, max_width: int = 1600, max_height: int = 4000) -> bytes:
     h, w = img.shape[:2]
-    if w > max_width:
-        img = cv2.resize(img, (max_width, int(h * max_width / w)), interpolation=cv2.INTER_AREA)
+    scale = min(1.0, max_width / w, max_height / h)
+    if scale < 1.0:
+        img = cv2.resize(img, (max(1, int(w * scale)), max(1, int(h * scale))), interpolation=cv2.INTER_AREA)
     ok, buf = cv2.imencode(".png", img)
     if not ok:
         raise RuntimeError("PNG encoding failed")

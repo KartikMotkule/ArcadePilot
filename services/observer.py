@@ -43,6 +43,7 @@ class Observer(QObject):
         self.settings, self.db, self.ai, self.notifier = settings, db, ai, notifier
         self.source_hwnd: int | None = None
         self.use_browser = False
+        self.full_tab = False
         self.auto_analyze = False
         self.paused = False
         self.pause_reason = ""
@@ -96,11 +97,12 @@ class Observer(QObject):
         self._busy = True
         self.busy_changed.emit(True)
         hwnd, use_browser, cdp_url = self.source_hwnd, self.use_browser, self.settings.cdp_url
+        full_tab = self.full_tab
         title_lookup = {w.hwnd: w.title for w in capture.list_windows()} if hwnd else {}
 
         def work() -> Frame:
             if use_browser:
-                snap = cdp.snapshot(cdp_url)
+                snap = cdp.snapshot(cdp_url, full_page=full_tab)
                 if snap.png:
                     import cv2
                     img = cv2.imdecode(np.frombuffer(snap.png, np.uint8), cv2.IMREAD_COLOR)
@@ -141,7 +143,7 @@ class Observer(QObject):
         png = capture.to_png(frame.image)
         self.last_png = png
         self._last_ai_img = frame.image
-        extra = f"Window/page title: {frame.window_title}\nURL: {frame.page_url}\n{frame.page_text}"
+        extra = f"Window/page title: {frame.window_title}\nURL: {frame.page_url}\nFull page text (all frames):\n{frame.page_text}"
         self._busy = True
         self.busy_changed.emit(True)
 

@@ -50,7 +50,8 @@ def launch_debuggable_browser(port: int, profile_dir: Path) -> str:
     return exe
 
 
-def snapshot(cdp_url: str, want_screenshot: bool = True, timeout_ms: int = 8000) -> PageSnapshot:
+def snapshot(cdp_url: str, want_screenshot: bool = True, full_page: bool = False,
+             timeout_ms: int = 8000) -> PageSnapshot:
     """Read the active tab. Must be called from the thread that uses it (creates its own Playwright)."""
     try:
         from playwright.sync_api import Error as PWError
@@ -70,18 +71,28 @@ def snapshot(cdp_url: str, want_screenshot: bool = True, timeout_ms: int = 8000)
             tabs = [f"{pg.title()} - {pg.url}" for pg in pages]
             page = next((pg for pg in pages if _is_visible(pg)), pages[0])
             snap = PageSnapshot(url=page.url, title=page.title(), tabs=tabs)
-            try:
-                snap.text = page.inner_text("body", timeout=timeout_ms)[:20000]
-            except PWError:
-                log.debug("inner_text failed", exc_info=True)
+            snap.text = _all_frames_text(page, timeout_ms)
             if want_screenshot:
                 try:
-                    snap.png = page.screenshot(timeout=timeout_ms)
+                    snap.png = page.screenshot(timeout=timeout_ms * 2, full_page=full_page)
                 except PWError:
                     log.debug("screenshot failed", exc_info=True)
             return snap
         finally:
             browser.close()  # detaches only; user's browser keeps running
+
+
+def _all_frames_text(page, timeout_ms: int, limit: int = 60000) -> str:
+    """Visible text of the whole tab including iframes (lab instructions are often in an iframe)."""
+    parts: list[str] = []
+    for i, fr in enumerate(page.frames):
+        try:
+            txt = fr.inner_text("body", timeout=timeout_ms).strip()
+        except Exception:  # noqa: BLE001 - cross-origin/detached frames
+            continue
+        if txt:
+            parts.append(txt if i == 0 else f"--- iframe {fr.url[:80]} ---\n{txt}")
+    return "\n\n".join(parts)[:limit]
 
 
 def _is_visible(page) -> bool:
