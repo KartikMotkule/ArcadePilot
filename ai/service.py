@@ -39,7 +39,10 @@ class AIService:
             "Identify current page, lab instructions, terminal/Cloud Shell, errors, progress indicators and any "
             "human verification (QR, CAPTCHA, OTP, human confirmation, Google sign-in). List only what is "
             "visible in observed_facts; anything inferred goes in assumptions. Provide a suggested next step "
-            "and, if useful, one gcloud command with argument explanations."
+            "and, if useful, one gcloud command with argument explanations. Also fill click_targets: the ordered "
+            "UI elements the user should click/type into next (max 5), each with a plain-language location and "
+            "box_2d [ymin,xmin,ymax,xmax] normalised 0-1000 relative to the screenshot (empty if unsure). "
+            "The user performs every click; never claim you will click for them."
             + (f"\nAdditional page text from the browser:\n{extra_text[:6000]}" if extra_text else ""))
         res = self.provider.generate(prompt, ScreenAnalysis, png, self.history)
         if res.current_task:

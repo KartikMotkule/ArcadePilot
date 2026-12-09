@@ -18,6 +18,15 @@ class SuggestedCommand(BaseModel):
     arguments: list[str] = Field(default_factory=list, description="'--flag: meaning' strings")
 
 
+class ClickTarget(BaseModel):
+    label: str = Field("", description="Name/text of the UI element, e.g. 'Start Lab button'")
+    action: str = Field("click", description="click | type | scroll | open | read")
+    where: str = Field("", description="Plain-language location, e.g. 'top-right of the page, blue button'")
+    box_2d: list[int] = Field(default_factory=list,
+                              description="[ymin, xmin, ymax, xmax] normalised 0-1000 over the screenshot; empty if unsure")
+    reason: str = ""
+
+
 class ScreenAnalysis(BaseModel):
     page_description: str = ""
     observed_facts: list[str] = Field(default_factory=list)
@@ -26,6 +35,7 @@ class ScreenAnalysis(BaseModel):
     instructions_summary: str = ""
     steps: list[str] = Field(default_factory=list)
     suggested_next_step: str = ""
+    click_targets: list[ClickTarget] = Field(default_factory=list, description="Ordered UI elements the USER should act on next")
     suggested_command: SuggestedCommand = Field(default_factory=SuggestedCommand)
     errors_detected: list[str] = Field(default_factory=list)
     terminal_visible: bool = False

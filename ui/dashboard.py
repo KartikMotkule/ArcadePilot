@@ -71,6 +71,8 @@ class DashboardPage(Page):
         parts = []
         if a.suggested_next_step:
             parts.append(f"Next step: {a.suggested_next_step}")
+        for i, t in enumerate(a.click_targets[:3], 1):
+            parts.append(f"{i}. {t.action} {t.label} - {t.where}")
         if a.potential_risks:
             parts.append("Risks: " + "; ".join(a.potential_risks[:3]))
         parts.append(f"Confidence: {a.confidence:.0%}")

@@ -162,6 +162,10 @@ class Observer(QObject):
 
         run_async(lambda: self.ai.analyze_screen(png, extra), done, failed)
 
+    @property
+    def last_ai_image(self):
+        return self._last_ai_img
+
     def analyze_now(self) -> None:
         if self.paused:
             self.error.emit("Paused for human verification. Complete it manually, then press Resume.")

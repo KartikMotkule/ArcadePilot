@@ -18,6 +18,10 @@ def format_analysis(a: ScreenAnalysis) -> str:
     if a.steps:
         L += ["STEPS:"] + [f"  {i}. {s}" for i, s in enumerate(a.steps, 1)]
     L += ["", f"NEXT STEP: {a.suggested_next_step}"]
+    if a.click_targets:
+        L += ["WHERE TO CLICK (you do the clicking):"]
+        L += [f"  [{i}] {t.action.upper()} {t.label} - {t.where}" + (f" ({t.reason})" if t.reason else "")
+              for i, t in enumerate(a.click_targets, 1)]
     c = a.suggested_command
     if c.command:
         L += [f"SUGGESTED COMMAND (review before running): {c.command}", f"  {c.explanation}"]
@@ -78,8 +82,10 @@ class LivePage(Page):
         self.interval.valueChanged.connect(self.obs.set_interval)
         self.auto_chk.toggled.connect(lambda on: self.obs.start_auto() if on else self.obs.stop_auto())
         self.auto_ai_chk.toggled.connect(lambda on: setattr(self.obs, "auto_analyze", on))
+        self.auto_guide = QCheckBox("Auto-guide (watch screen & tell me where to click)")
+        self.auto_guide.toggled.connect(lambda on: (self.auto_chk.setChecked(on), self.auto_ai_chk.setChecked(on)))
         for w in (self.refresh_btn, self.analyze_btn, label("Interval:", wrap=False), self.interval,
-                  self.auto_chk, self.auto_ai_chk):
+                  self.auto_guide, self.auto_chk, self.auto_ai_chk):
             r2.addWidget(w)
         r2.addStretch()
         root.addLayout(r2)
@@ -105,7 +111,7 @@ class LivePage(Page):
         root.addWidget(self.status)
 
         self.obs.frame_ready.connect(self._frame)
-        self.obs.analysis_ready.connect(lambda a: self.out.setPlainText(format_analysis(a)))
+        self.obs.analysis_ready.connect(self._analysis)
         self.obs.status.connect(self.status.setText)
         self.obs.error.connect(lambda m: self.status.setText(f"Error: {m}"))
         self.obs.paused_changed.connect(self._paused)
@@ -131,7 +137,10 @@ class LivePage(Page):
         self.obs.refresh(analyze=False) if not analyze else self.obs.analyze_now()
 
     def _frame(self, f):
-        self.preview.set_image(f.image)
+        last = self.obs.last_ai_image
+        annotated = bool(self.obs.last_analysis and self.obs.last_analysis.click_targets)
+        if not (annotated and last is not None and not capture.image_changed(last, f.image)):
+            self.preview.set_image(f.image)
         local = []
         if self.obs.is_terminal_visible():
             local.append("Terminal/Cloud Shell appears visible.")
@@ -139,6 +148,24 @@ class LivePage(Page):
             local.append("No AI key configured - add one in Settings for AI analysis.")
         if local:
             self.status.setText(" ".join(local))
+
+    def _analysis(self, a):
+        self.out.setPlainText(format_analysis(a))
+        img = self.obs.last_ai_image
+        if img is None or not a.click_targets:
+            return
+        import cv2
+        shot = img.copy()
+        h, w = shot.shape[:2]
+        for i, t in enumerate(a.click_targets, 1):
+            if len(t.box_2d) != 4:
+                continue
+            y0, x0, y1, x1 = (max(0, min(1000, v)) for v in t.box_2d)
+            p0, p1 = (int(x0 * w / 1000), int(y0 * h / 1000)), (int(x1 * w / 1000), int(y1 * h / 1000))
+            cv2.rectangle(shot, p0, p1, (0, 0, 255), max(3, w // 400))
+            cv2.putText(shot, str(i), (p0[0], max(25, p0[1] - 8)), cv2.FONT_HERSHEY_SIMPLEX,
+                        max(1.0, w / 1200), (0, 0, 255), max(2, w // 600))
+        self.preview.set_image(shot)
 
     def _paused(self, paused: bool, reason: str):
         self.banner.setVisible(paused)
