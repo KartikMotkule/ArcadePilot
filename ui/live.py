@@ -117,14 +117,20 @@ class LivePage(Page):
         self.obs.paused_changed.connect(self._paused)
         self.load_windows()
 
+    def refresh(self):
+        self.load_windows()
+
     def load_windows(self):
+        prev = self.source.currentData()
         self.source.blockSignals(True)
         self.source.clear()
         self.source.addItem("Entire primary screen", None)
         for w in capture.list_windows():
             self.source.addItem(w.title[:90], w.hwnd)
+        idx = self.source.findData(prev) if prev else 0
+        self.source.setCurrentIndex(max(idx, 0))
         self.source.blockSignals(False)
-        self.obs.set_window(None)
+        self.obs.set_window(self.source.currentData())
 
     def _browser_toggled(self, on: bool):
         self.obs.use_browser = on

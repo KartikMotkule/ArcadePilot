@@ -59,12 +59,19 @@ def window_rect(hwnd: int) -> tuple[int, int, int, int] | None:
 def capture(hwnd: int | None = None, monitor: int = 1) -> np.ndarray:
     """Capture a window region (by hwnd) or a full monitor. Returns BGR image."""
     with mss.mss() as sct:
+        full = sct.monitors[0]  # virtual screen (all monitors)
         if hwnd:
             rect = window_rect(hwnd)
             if not rect or rect[2] <= 0 or rect[3] <= 0:
-                raise RuntimeError("Selected window is no longer available")
+                raise RuntimeError("Selected window is no longer available - press 'Reload windows'")
             l, t, w, h = rect
-            region = {"left": l, "top": t, "width": w, "height": h}
+            # clip to the virtual screen (maximised windows have negative offsets)
+            l2, t2 = max(l, full["left"]), max(t, full["top"])
+            r2 = min(l + w, full["left"] + full["width"])
+            b2 = min(t + h, full["top"] + full["height"])
+            if r2 - l2 < 50 or b2 - t2 < 50:
+                raise RuntimeError("Selected window is off-screen or minimised - restore it and retry")
+            region = {"left": l2, "top": t2, "width": r2 - l2, "height": b2 - t2}
         else:
             mons = sct.monitors
             region = mons[monitor] if monitor < len(mons) else mons[1]
