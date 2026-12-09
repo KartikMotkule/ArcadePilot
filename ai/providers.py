@@ -1,0 +1,154 @@
+"""AI provider abstraction: Gemini (REST) and a local Ollama-compatible provider."""
+from __future__ import annotations
+
+import base64
+import json
+import logging
+import re
+import time
+from abc import ABC, abstractmethod
+from typing import Type, TypeVar
+
+import requests
+from pydantic import BaseModel, ValidationError
+
+log = logging.getLogger(__name__)
+T = TypeVar("T", bound=BaseModel)
+
+SYSTEM_PROMPT = (
+    "You are ArcadePilot, an assistant helping a human complete legitimate Google Cloud Skills Boost / "
+    "Arcade labs themselves. You observe, explain and guide. Rules: (1) Separate OBSERVED FACTS (visible "
+    "in the input) from ASSUMPTIONS. (2) Never claim points or badges were earned unless visibly shown. "
+    "(3) Commands are only suggestions for the user to review and run; never imply they run automatically. "
+    "(4) If a QR code, CAPTCHA, OTP, human confirmation or Google sign-in is visible set verification.required "
+    "true and never suggest bypassing it. (5) Do not request or output passwords, OTPs or tokens. "
+    "(6) Do not suggest anything that violates Arcade rules (sharing answers to graded checks, faking "
+    "progress, automating verification). Respond ONLY with JSON matching the schema."
+)
+
+
+class AIError(Exception):
+    pass
+
+
+class AIProvider(ABC):
+    name = "base"
+
+    @abstractmethod
+    def generate(self, prompt: str, schema: Type[T], image_png: bytes | None = None,
+                 history: list[tuple[str, str]] | None = None) -> T: ...
+
+    @abstractmethod
+    def is_configured(self) -> bool: ...
+
+
+def extract_json(text: str) -> dict:
+    text = text.strip()
+    m = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
+    if m:
+        text = m.group(1).strip()
+    try:
+        return json.loads(text)
+    except ValueError:
+        start, end = text.find("{"), text.rfind("}")
+        if start >= 0 and end > start:
+            return json.loads(text[start:end + 1])
+        raise
+
+
+def _with_retry(fn, retries: int):
+    delay = 1.5
+    last: Exception | None = None
+    for attempt in range(1, retries + 1):
+        try:
+            return fn()
+        except requests.HTTPError as e:
+            code = e.response.status_code if e.response is not None else 0
+            if code in (400, 401, 403, 404):
+                raise AIError(f"API rejected request ({code}): {e.response.text[:300]}") from e
+            last = e
+        except (requests.ConnectionError, requests.Timeout) as e:
+            last = e
+        log.warning("AI call failed (attempt %d/%d): %s", attempt, retries, last)
+        if attempt < retries:
+            time.sleep(delay)
+            delay *= 2
+    raise AIError(f"AI request failed after {retries} attempts: {last}")
+
+
+class GeminiProvider(AIProvider):
+    name = "gemini"
+
+    def __init__(self, api_key: str, model: str, timeout: int = 60, retries: int = 3):
+        self.api_key, self.model, self.timeout, self.retries = api_key, model, timeout, retries
+
+    def is_configured(self) -> bool:
+        return bool(self.api_key.strip())
+
+    def generate(self, prompt, schema, image_png=None, history=None):
+        if not self.is_configured():
+            raise AIError("Gemini API key not configured (Settings).")
+        contents = []
+        for role, text in (history or [])[-10:]:
+            contents.append({"role": "user" if role == "user" else "model", "parts": [{"text": text}]})
+        parts: list[dict] = [{"text": f"{prompt}\n\nJSON schema:\n{json.dumps(schema.model_json_schema())}"}]
+        if image_png:
+            parts.append({"inline_data": {"mime_type": "image/png",
+                                          "data": base64.b64encode(image_png).decode()}})
+        contents.append({"role": "user", "parts": parts})
+        body = {
+            "system_instruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+            "contents": contents,
+            "generationConfig": {"responseMimeType": "application/json", "temperature": 0.2},
+        }
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
+
+        def call():
+            r = requests.post(url, json=body, headers={"x-goog-api-key": self.api_key}, timeout=self.timeout)
+            r.raise_for_status()
+            return r.json()
+
+        data = _with_retry(call, self.retries)
+        try:
+            text = data["candidates"][0]["content"]["parts"][0]["text"]
+            return schema.model_validate(extract_json(text))
+        except (KeyError, IndexError, ValueError, ValidationError) as e:
+            raise AIError(f"Unusable AI response: {e}") from e
+
+
+class LocalProvider(AIProvider):
+    """Ollama-compatible local model (/api/chat)."""
+    name = "local"
+
+    def __init__(self, endpoint: str, model: str, timeout: int = 120, retries: int = 2):
+        self.endpoint, self.model, self.timeout, self.retries = endpoint.rstrip("/"), model, timeout, retries
+
+    def is_configured(self) -> bool:
+        return bool(self.endpoint and self.model)
+
+    def generate(self, prompt, schema, image_png=None, history=None):
+        msgs = [{"role": "system", "content": SYSTEM_PROMPT}]
+        for role, text in (history or [])[-10:]:
+            msgs.append({"role": "user" if role == "user" else "assistant", "content": text})
+        user = {"role": "user", "content": f"{prompt}\n\nJSON schema:\n{json.dumps(schema.model_json_schema())}"}
+        if image_png:
+            user["images"] = [base64.b64encode(image_png).decode()]
+        msgs.append(user)
+        body = {"model": self.model, "messages": msgs, "stream": False, "format": "json"}
+
+        def call():
+            r = requests.post(f"{self.endpoint}/api/chat", json=body, timeout=self.timeout)
+            r.raise_for_status()
+            return r.json()
+
+        data = _with_retry(call, self.retries)
+        try:
+            return schema.model_validate(extract_json(data["message"]["content"]))
+        except (KeyError, ValueError, ValidationError) as e:
+            raise AIError(f"Unusable local model response: {e}") from e
+
+
+def build_provider(settings) -> AIProvider:
+    if settings.provider == "local":
+        return LocalProvider(settings.local_endpoint, settings.local_model, retries=settings.api_retries)
+    return GeminiProvider(settings.api_key, settings.model, settings.api_timeout_sec, settings.api_retries)
