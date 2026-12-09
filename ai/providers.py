@@ -170,7 +170,55 @@ class LocalProvider(AIProvider):
             raise AIError(f"Unusable local model response: {e}") from e
 
 
+class OpenAICompatProvider(AIProvider):
+    """Any OpenAI-compatible /chat/completions API (OpenAI, XKiro, OpenRouter, Groq, ...)."""
+    name = "openai"
+
+    def __init__(self, base_url: str, api_key: str, model: str, timeout: int = 60, retries: int = 3):
+        self.base_url, self.api_key, self.model = base_url.rstrip("/"), api_key.strip(), model.strip()
+        self.timeout, self.retries = timeout, retries
+
+    def is_configured(self) -> bool:
+        return bool(self.api_key and self.base_url and self.model)
+
+    def generate(self, prompt, schema, image_png=None, history=None):
+        if not self.is_configured():
+            raise AIError("OpenAI-compatible provider not configured (Settings).")
+        msgs = [{"role": "system", "content": SYSTEM_PROMPT}]
+        for role, text in (history or [])[-10:]:
+            msgs.append({"role": "user" if role == "user" else "assistant", "content": text})
+        text = f"{prompt}\n\nReply with JSON matching this schema:\n{json.dumps(schema.model_json_schema())}"
+        if image_png:
+            b64 = base64.b64encode(image_png).decode()
+            content = [{"type": "text", "text": text},
+                       {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64}"}}]
+        else:
+            content = text
+        msgs.append({"role": "user", "content": content})
+        body = {"model": self.model, "messages": msgs, "temperature": 0.2,
+                "response_format": {"type": "json_object"}}
+
+        def call():
+            r = requests.post(f"{self.base_url}/chat/completions", json=body, timeout=self.timeout,
+                              headers={"Authorization": f"Bearer {self.api_key}"})
+            if r.status_code == 400 and "response_format" in r.text:
+                body.pop("response_format", None)  # some providers don't support JSON mode
+                r = requests.post(f"{self.base_url}/chat/completions", json=body, timeout=self.timeout,
+                                  headers={"Authorization": f"Bearer {self.api_key}"})
+            r.raise_for_status()
+            return r.json()
+
+        data = _with_retry(call, self.retries)
+        try:
+            return schema.model_validate(extract_json(data["choices"][0]["message"]["content"]))
+        except (KeyError, IndexError, TypeError, ValueError, ValidationError) as e:
+            raise AIError(f"Unusable AI response: {e}") from e
+
+
 def build_provider(settings) -> AIProvider:
+    if settings.provider == "openai":
+        return OpenAICompatProvider(settings.openai_base_url, settings.openai_api_key, settings.openai_model,
+                                    settings.api_timeout_sec, settings.api_retries)
     if settings.provider == "local":
         return LocalProvider(settings.local_endpoint, settings.local_model, retries=settings.api_retries)
     return GeminiProvider(settings.api_key, settings.model, settings.api_timeout_sec, settings.api_retries)

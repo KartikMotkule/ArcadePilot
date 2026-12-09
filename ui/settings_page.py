@@ -20,8 +20,21 @@ class SettingsPage(Page):
         f = QFormLayout()
         form.addLayout(f)
         self.provider = QComboBox()
-        self.provider.addItems(["gemini", "local"])
+        self.provider.addItems(["gemini", "openai", "local"])
         self.provider.setCurrentText(s.provider)
+        self.oa_url = QLineEdit(s.openai_base_url)
+        self.oa_key = QLineEdit(s.openai_api_key)
+        self.oa_key.setEchoMode(QLineEdit.Password)
+        self.oa_model = QLineEdit(s.openai_model)
+        preset = QComboBox()
+        preset.addItems(["Presets...", "OpenAI", "XKiro", "OpenRouter", "Groq"])
+        presets = {"OpenAI": ("https://api.openai.com/v1", "gpt-4o-mini"),
+                   "XKiro": ("https://api.xkiro.com/v1", "qwen/qwen3.7-plus:free"),
+                   "OpenRouter": ("https://openrouter.ai/api/v1", "google/gemini-2.0-flash-001"),
+                   "Groq": ("https://api.groq.com/openai/v1", "meta-llama/llama-4-scout-17b-16e-instruct")}
+        preset.currentTextChanged.connect(
+            lambda n: (self.oa_url.setText(presets[n][0]), self.oa_model.setText(presets[n][1]),
+                       self.provider.setCurrentText("openai")) if n in presets else None)
         self.key = QLineEdit(s.api_key)
         self.key.setEchoMode(QLineEdit.Password)
         self.model = QLineEdit(s.model)
@@ -46,6 +59,8 @@ class SettingsPage(Page):
         self.notif = QCheckBox("Enable Windows notifications")
         self.notif.setChecked(s.notifications)
         for n, w in (("AI provider", self.provider), ("Gemini API key", self.key), ("Gemini model", self.model),
+                     ("OpenAI-compatible preset", preset), ("OpenAI-compatible base URL", self.oa_url),
+                     ("OpenAI-compatible API key", self.oa_key), ("OpenAI-compatible model", self.oa_model),
                      ("Local endpoint (Ollama)", self.local_ep), ("Local model", self.local_model),
                      ("Theme", self.theme), ("Current verified points", self.base),
                      ("Target points", self.target), ("Observation interval (s)", self.interval),
@@ -68,6 +83,8 @@ class SettingsPage(Page):
         s, t = self.ctx.settings, self.ctx.tracker
         s.provider, s.api_key, s.model = self.provider.currentText(), self.key.text().strip(), self.model.text().strip()
         s.local_endpoint, s.local_model = self.local_ep.text().strip(), self.local_model.text().strip()
+        s.openai_base_url, s.openai_api_key = self.oa_url.text().strip(), self.oa_key.text().strip()
+        s.openai_model = self.oa_model.text().strip()
         s.observe_interval_sec, s.api_timeout_sec = self.interval.value(), self.timeout.value()
         s.cdp_url, s.notifications = self.cdp.text().strip(), self.notif.isChecked()
         s.theme = self.theme.currentText()

@@ -32,6 +32,9 @@ class Settings:
     provider: str = "gemini"
     local_endpoint: str = "http://localhost:11434"
     local_model: str = "llava"
+    openai_base_url: str = "https://api.openai.com/v1"
+    openai_api_key: str = ""
+    openai_model: str = "gpt-4o-mini"
     theme: str = "dark"
     observe_interval_sec: int = 15
     api_timeout_sec: int = 60
