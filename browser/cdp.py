@@ -38,16 +38,33 @@ def find_browser() -> str | None:
     return shutil.which("chrome") or shutil.which("msedge")
 
 
+def is_port_open(host: str, port: int) -> bool:
+    import socket
+    try:
+        with socket.create_connection((host, port), timeout=1):
+            return True
+    except OSError:
+        return False
+
+
 def launch_debuggable_browser(port: int, profile_dir: Path) -> str:
     """Start a browser with remote debugging in a dedicated profile. The user signs in manually there."""
     exe = find_browser()
     if not exe:
         raise RuntimeError("Chrome/Edge not found")
     profile_dir.mkdir(parents=True, exist_ok=True)
-    subprocess.Popen([exe, f"--remote-debugging-port={port}", f"--user-data-dir={profile_dir}",
+    subprocess.Popen([exe, f"--remote-debugging-port={port}", "--remote-debugging-address=127.0.0.1",
+                      f"--user-data-dir={profile_dir}", "--no-first-run", "--new-window",
                       "https://www.cloudskillsboost.google/"],
                      creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
-    return exe
+    import time
+    for _ in range(20):
+        if is_port_open("127.0.0.1", port):
+            return exe
+        time.sleep(0.5)
+    raise RuntimeError("Browser started but the debugging port did not open. Close ALL windows of that browser "
+                       "(including background processes in the tray) and try again, or use Edge/Chrome that is "
+                       "fully closed.")
 
 
 def snapshot(cdp_url: str, want_screenshot: bool = True, full_page: bool = False,

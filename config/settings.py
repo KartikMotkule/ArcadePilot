@@ -42,7 +42,7 @@ class Settings:
     current_points: int = 35
     target_points: int = 100
     daily_target_note: str = ""
-    cdp_url: str = "http://localhost:9222"
+    cdp_url: str = "http://127.0.0.1:9222"
     notifications: bool = True
 
     @property

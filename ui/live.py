@@ -67,6 +67,9 @@ class LivePage(Page):
         self.full_chk.toggled.connect(self._full_toggled)
         for w in (self.source, self.reload_btn, self.browser_chk, self.full_chk):
             r1.addWidget(w)
+        self.launch_btn = QPushButton("Launch browser for tab reading (you sign in manually)")
+        self.launch_btn.clicked.connect(self.launch_browser)
+        r1.addWidget(self.launch_btn)
         r1.addStretch()
         root.addLayout(r1)
 
@@ -115,7 +118,7 @@ class LivePage(Page):
         self.obs.frame_ready.connect(self._frame)
         self.obs.analysis_ready.connect(self._analysis)
         self.obs.status.connect(self.status.setText)
-        self.obs.error.connect(lambda m: self.status.setText(f"Error: {m}"))
+        self.obs.error.connect(self._error)
         self.obs.paused_changed.connect(self._paused)
         self.load_windows()
 
@@ -133,6 +136,25 @@ class LivePage(Page):
         self.source.setCurrentIndex(max(idx, 0))
         self.source.blockSignals(False)
         self.obs.set_window(self.source.currentData())
+
+    def _error(self, m: str):
+        self.status.setText(f"Error: {m[:300]}")
+        if "Cannot connect to browser" in m:
+            self.launch_btn.show()
+
+    def launch_browser(self):
+        from browser import cdp
+        from config.settings import data_dir
+        try:
+            port = int(self.ctx.settings.cdp_url.rsplit(":", 1)[-1])
+            if cdp.is_port_open("127.0.0.1", port):
+                self.status.setText("Browser is already listening. Press Capture again.")
+                return
+            cdp.launch_debuggable_browser(port, data_dir() / "browser_profile")
+            self.launch_btn.hide()
+            self.status.setText("Browser started. Sign in yourself, open your lab tab, then press Capture again.")
+        except (RuntimeError, ValueError, OSError) as e:
+            self.status.setText(f"Could not launch browser: {e}")
 
     def _full_toggled(self, on: bool):
         self.obs.full_tab = on
