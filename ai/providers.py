@@ -208,11 +208,41 @@ class OpenAICompatProvider(AIProvider):
             r.raise_for_status()
             return r.json()
 
-        data = _with_retry(call, self.retries)
+        data = None
+        try:
+            data = _with_retry(call, self.retries)
+        except AIError as e:
+            if e.code not in (400, 404):
+                raise
+            alt = self._pick_available_model()
+            if not alt or alt == self.model:
+                raise AIError(f"{e} - Model '{self.model}' is not available for this key/URL. Make sure the base "
+                              "URL and API key belong to the same provider, then choose a model it lists.", e.code)
+            log.warning("Model %s unavailable; switching to %s", self.model, alt)
+            self.model = body["model"] = alt
+            data = _with_retry(call, self.retries)
         try:
             return schema.model_validate(extract_json(data["choices"][0]["message"]["content"]))
         except (KeyError, IndexError, TypeError, ValueError, ValidationError) as e:
             raise AIError(f"Unusable AI response: {e}") from e
+
+    PREFERRED = ("gpt-4o-mini", "gpt-4.1-mini", "gpt-4o", "llama-4-scout", "llama-4-maverick", "gemini-2.5-flash",
+                 "gemini-2.0-flash", "qwen", "vl", "vision")
+
+    def _pick_available_model(self) -> str | None:
+        """Ask the provider which models this key can use and choose a likely vision-capable one."""
+        try:
+            r = requests.get(f"{self.base_url}/models", timeout=self.timeout,
+                             headers={"Authorization": f"Bearer {self.api_key}"})
+            r.raise_for_status()
+            ids = [m.get("id", "") for m in r.json().get("data", [])]
+        except (requests.RequestException, ValueError):
+            return None
+        for pref in self.PREFERRED:
+            for mid in ids:
+                if pref in mid.lower():
+                    return mid
+        return None
 
 
 def build_provider(settings) -> AIProvider:
