@@ -85,6 +85,11 @@ class Database:
     def command_history(self, limit: int = 200) -> list[dict[str, Any]]:
         return self.query("SELECT * FROM commands ORDER BY id DESC LIMIT ?", (limit,))
 
+    def milestones(self, activity: str | None = None) -> list[dict[str, Any]]:
+        if activity:
+            return self.query("SELECT * FROM milestones WHERE activity=? ORDER BY id", (activity,))
+        return self.query("SELECT * FROM milestones ORDER BY id")
+
     def close(self) -> None:
         with self._lock:
             self.conn.close()
