@@ -28,7 +28,12 @@ SYSTEM_PROMPT = (
 
 
 class AIError(Exception):
-    pass
+    def __init__(self, msg: str, code: int = 0):
+        super().__init__(msg)
+        self.code = code
+
+
+FALLBACK_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-flash-latest"]
 
 
 class AIProvider(ABC):
@@ -64,8 +69,10 @@ def _with_retry(fn, retries: int):
             return fn()
         except requests.HTTPError as e:
             code = e.response.status_code if e.response is not None else 0
-            if code in (400, 401, 403, 404):
-                raise AIError(f"API rejected request ({code}): {e.response.text[:300]}") from e
+            if code in (400, 401, 402, 403, 404):
+                raise AIError(f"API rejected request ({code}): {e.response.text[:300]}", code) from e
+            if code == 429 and attempt >= 2:
+                raise AIError(f"Rate/quota limit (429): {e.response.text[:200]}", code) from e
             last = e
         except (requests.ConnectionError, requests.Timeout) as e:
             last = e
@@ -101,14 +108,29 @@ class GeminiProvider(AIProvider):
             "contents": contents,
             "generationConfig": {"responseMimeType": "application/json", "temperature": 0.2},
         }
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
-
-        def call():
+        def call(model: str):
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
             r = requests.post(url, json=body, headers={"x-goog-api-key": self.api_key}, timeout=self.timeout)
             r.raise_for_status()
             return r.json()
 
-        data = _with_retry(call, self.retries)
+        # If the chosen model is unavailable for this key (billing/quota/not found), try other Flash models.
+        candidates = [self.model] + [m for m in FALLBACK_MODELS if m != self.model]
+        data, last_err = None, None
+        for m in candidates:
+            try:
+                data = _with_retry(lambda m=m: call(m), self.retries)
+                if m != self.model:
+                    log.warning("Model %s unavailable; used fallback %s", self.model, m)
+                    self.model = m
+                break
+            except AIError as e:
+                last_err = e
+                if e.code not in (0, 402, 404, 429):
+                    raise
+        if data is None:
+            raise AIError(f"All Gemini models failed. Last error: {last_err}. If this is a billing/quota "
+                          "error, create a new key at aistudio.google.com/apikey (free tier) or enable billing.")
         try:
             text = data["candidates"][0]["content"]["parts"][0]["text"]
             return schema.model_validate(extract_json(text))

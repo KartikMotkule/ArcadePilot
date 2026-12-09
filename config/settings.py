@@ -56,6 +56,8 @@ class Settings:
                 for k, v in raw.items():
                     if hasattr(s, k):
                         setattr(s, k, v)
+                if s.model == "gemini-2.0-flash":  # old default, rejected for many keys
+                    s.model = "gemini-2.5-flash"
             except (OSError, ValueError):
                 logging.getLogger(__name__).exception("Bad settings file; using defaults")
         env = os.environ.get("GEMINI_API_KEY")
