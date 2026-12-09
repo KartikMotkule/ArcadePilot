@@ -43,7 +43,7 @@ class AIService:
             "UI elements the user should click/type into next (max 5), each with a plain-language location and "
             "box_2d [ymin,xmin,ymax,xmax] normalised 0-1000 relative to the screenshot (empty if unsure). "
             "The user performs every click; never claim you will click for them."
-            + (f"\nAdditional page text from the browser:\n{extra_text[:30000]}" if extra_text else ""))
+            + (f"\nAdditional page text from the browser:\n{extra_text[:20000]}" if extra_text else ""))
         res = self.provider.generate(prompt, ScreenAnalysis, png, self.history)
         if res.current_task:
             self.db.mem_set("current_task", res.current_task)

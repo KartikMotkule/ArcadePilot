@@ -79,15 +79,23 @@ def capture(hwnd: int | None = None, monitor: int = 1) -> np.ndarray:
         return cv2.cvtColor(np.array(shot), cv2.COLOR_BGRA2BGR)
 
 
-def to_png(img: np.ndarray, max_width: int = 1600, max_height: int = 4000) -> bytes:
+def to_png(img: np.ndarray, max_width: int = 1400, max_height: int = 3000,
+           max_bytes: int = 2_500_000) -> bytes:
+    """Compress for upload (JPEG despite the name, kept for callers). Shrinks until under max_bytes so
+    providers with ~4 MB request limits don't answer 413 Payload Too Large."""
     h, w = img.shape[:2]
     scale = min(1.0, max_width / w, max_height / h)
-    if scale < 1.0:
-        img = cv2.resize(img, (max(1, int(w * scale)), max(1, int(h * scale))), interpolation=cv2.INTER_AREA)
-    ok, buf = cv2.imencode(".png", img)
-    if not ok:
-        raise RuntimeError("PNG encoding failed")
-    return buf.tobytes()
+    quality = 80
+    while True:
+        cur = img if scale >= 1.0 else cv2.resize(
+            img, (max(1, int(w * scale)), max(1, int(h * scale))), interpolation=cv2.INTER_AREA)
+        ok, buf = cv2.imencode(".jpg", cur, [cv2.IMWRITE_JPEG_QUALITY, quality])
+        if not ok:
+            raise RuntimeError("Image encoding failed")
+        if buf.nbytes <= max_bytes or (scale < 0.15 and quality <= 40):
+            return buf.tobytes()
+        scale *= 0.8
+        quality = max(40, quality - 5)
 
 
 def detect_qr(img: np.ndarray) -> bool:

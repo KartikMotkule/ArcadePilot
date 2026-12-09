@@ -100,7 +100,7 @@ class GeminiProvider(AIProvider):
             contents.append({"role": "user" if role == "user" else "model", "parts": [{"text": text}]})
         parts: list[dict] = [{"text": f"{prompt}\n\nJSON schema:\n{json.dumps(schema.model_json_schema())}"}]
         if image_png:
-            parts.append({"inline_data": {"mime_type": "image/png",
+            parts.append({"inline_data": {"mime_type": "image/jpeg",
                                           "data": base64.b64encode(image_png).decode()}})
         contents.append({"role": "user", "parts": parts})
         body = {
@@ -191,7 +191,7 @@ class OpenAICompatProvider(AIProvider):
         if image_png:
             b64 = base64.b64encode(image_png).decode()
             content = [{"type": "text", "text": text},
-                       {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64}"}}]
+                       {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}}]
         else:
             content = text
         msgs.append({"role": "user", "content": content})

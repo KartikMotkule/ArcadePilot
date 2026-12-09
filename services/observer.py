@@ -143,7 +143,7 @@ class Observer(QObject):
         png = capture.to_png(frame.image)
         self.last_png = png
         self._last_ai_img = frame.image
-        extra = f"Window/page title: {frame.window_title}\nURL: {frame.page_url}\nFull page text (all frames):\n{frame.page_text}"
+        extra = f"Window/page title: {frame.window_title}\nURL: {frame.page_url}\nFull page text (all frames):\n{frame.page_text[:20000]}"
         self._busy = True
         self.busy_changed.emit(True)
 
